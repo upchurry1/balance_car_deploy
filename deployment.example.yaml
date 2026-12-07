@@ -1,0 +1,49 @@
+model: policy/policy.onnx
+policy_config: policy/deploy.yaml
+control_socket: balance-car-v1
+
+timing:
+  sensor_age_ms: 60
+  sensor_skew_ms: 35  # Allow staggered wheel replies and measured host receive jitter.
+  action_timeout_ms: 60
+  imu_period_ms: 5            # IMU UART polling: 200 Hz.
+  motor_control_period_ms: 4  # Motor worker supervision: 250 Hz.
+  motor_period_ms: 20         # Shared UART updates per wheel: 50 Hz at 38400 baud.
+  arm_timeout_ms: 1500
+
+safety:
+  arm_tilt_deg: 10.0
+  stop_tilt_deg: 30.0
+
+# Deployment limits, independent of the training command initialization ranges.
+commands:
+  vx: [0.0, 0.0]
+  vy: [0.0, 0.0]
+  wz: [0.0, 0.0]
+  initial: [0.0, 0.0, 0.0]
+
+hardware:
+  confirmed: true
+  imu_port: /dev/ttyS3
+  imu_baud: 230400
+  imu_attitude: jy901p_rpy_zyx_imu_to_world
+  imu_from_body_wxyz: [1.0, 0.0, 0.0, 0.0]
+  motor_port: /dev/ttyS8
+  motor_baud: 38400
+  motor_protocol: motor_uart_speed_v1
+  motor_speed_accel_raw: 0  # Use the same driver setting as the velocity-response tests.
+  zero_enable_sequence_verified: true
+  left_joint:
+    id: 1
+    encoder_sign: 1
+    torque_sign: 1
+    joint_kt_nm_per_amp: 0.30  # Provisional stall-point estimate.
+    amps_at_full_scale: 4.0
+    max_current_a: 1.0  # Configured ceiling; policy effort is also limited.
+  right_joint:
+    id: 2
+    encoder_sign: 1
+    torque_sign: 1
+    joint_kt_nm_per_amp: 0.30  # Provisional stall-point estimate.
+    amps_at_full_scale: 4.0
+    max_current_a: 1.0  # Configured ceiling; policy effort is also limited.

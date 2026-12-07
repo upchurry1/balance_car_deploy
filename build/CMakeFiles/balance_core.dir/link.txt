@@ -1,0 +1,2 @@
+/usr/bin/ar qc libbalance_core.a CMakeFiles/balance_core.dir/deploy/core.cpp.o CMakeFiles/balance_core.dir/deploy/uart.cpp.o
+/usr/bin/ranlib libbalance_core.a

@@ -1,0 +1,51 @@
+cmake_minimum_required(VERSION 3.16)
+project(balance_car LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+add_compile_options(-Wall -Wextra -Wpedantic)
+find_package(yaml-cpp REQUIRED)
+
+add_library(balance_core deploy/core.cpp deploy/uart.cpp)
+target_include_directories(balance_core PUBLIC deploy)
+target_link_libraries(balance_core PUBLIC yaml-cpp)
+
+option(BALANCE_CORE_ONLY "Build protocol and policy tests without ONNX Runtime" OFF)
+if(NOT BALANCE_CORE_ONLY)
+  set(ONNXRUNTIME_ROOT "" CACHE PATH "ONNX Runtime C/C++ SDK directory")
+  set(ORT_NUGET_ARCH "")
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+    set(ORT_NUGET_ARCH linux-arm64)
+  elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64)$")
+    set(ORT_NUGET_ARCH linux-x64)
+  endif()
+  find_path(ORT_INCLUDE onnxruntime_cxx_api.h HINTS "${ONNXRUNTIME_ROOT}"
+            PATH_SUFFIXES include include/onnxruntime/core/session build/native/include)
+  find_library(ORT_LIBRARY onnxruntime HINTS "${ONNXRUNTIME_ROOT}"
+               PATH_SUFFIXES lib lib64 runtimes/${ORT_NUGET_ARCH}/native)
+  if(NOT ORT_INCLUDE OR NOT ORT_LIBRARY)
+    message(FATAL_ERROR "Set ONNXRUNTIME_ROOT to the matching C/C++ SDK, or use BALANCE_CORE_ONLY=ON")
+  endif()
+  add_executable(balance_car deploy/main.cpp deploy/inference.cpp deploy/diagnostics.cpp)
+  target_include_directories(balance_car SYSTEM PRIVATE "${ORT_INCLUDE}")
+  target_link_libraries(balance_car PRIVATE balance_core "${ORT_LIBRARY}")
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(balance_core_test test/deployment_test.cpp)
+  target_link_libraries(balance_core_test PRIVATE balance_core)
+  add_test(NAME balance_core COMMAND balance_core_test "${CMAKE_CURRENT_SOURCE_DIR}/policy/deploy.yaml")
+  if(TARGET balance_car)
+    add_test(NAME policy_dry_run COMMAND balance_car --dry-run --steps 6
+             --config "${CMAKE_CURRENT_SOURCE_DIR}/deployment.example.yaml")
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+      add_test(NAME uart_control_simulation COMMAND "${Python3_EXECUTABLE}"
+               "${CMAKE_CURRENT_SOURCE_DIR}/test/uart_control_simulation.py"
+               "$<TARGET_FILE:balance_car>" "${CMAKE_CURRENT_SOURCE_DIR}/policy")
+      set_tests_properties(uart_control_simulation PROPERTIES TIMEOUT 15)
+    endif()
+  endif()
+endif()
